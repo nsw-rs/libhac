@@ -10,7 +10,7 @@ use crate::bytes::{array_at, c_str, open_enum, u16_le, u32_le, u64_le};
 use crate::error::{Result, fail};
 use crate::keys::Keys;
 use crate::types::{KeyGeneration, RightsId};
-use rsa::{BigUint, Oaep, Pkcs1v15Sign, RsaPrivateKey, RsaPublicKey};
+use rsa::{BoxedUint, Oaep, Pkcs1v15Sign, PrivateKey, PublicKey};
 use sha2::{Digest, Sha256};
 use std::fmt;
 
@@ -258,12 +258,12 @@ impl Ticket {
         if kp.len() < 0x204 {
             return None;
         }
-        let d = BigUint::from_bytes_be(&kp[..0x100]);
-        let n = BigUint::from_bytes_be(&kp[0x100..0x200]);
-        let e = BigUint::from_bytes_be(&kp[0x200..0x204]);
-        let key = RsaPrivateKey::from_components(n, e, d, vec![]).ok()?;
+        let d = BoxedUint::from_be_slice_vartime(&kp[..0x100]);
+        let n = BoxedUint::from_be_slice_vartime(&kp[0x100..0x200]);
+        let e = BoxedUint::from_be_slice_vartime(&kp[0x200..0x204]);
+        let key = PrivateKey::from_components(n, e, d, vec![]).ok()?;
         let dec = key
-            .decrypt(Oaep::new::<Sha256>(), &self.title_key_block)
+            .decrypt(Oaep::<Sha256>::new(), &self.title_key_block)
             .ok()?;
         array_at(&dec, 0).ok()
     }
@@ -280,8 +280,10 @@ impl Ticket {
         let (Some(m), Some(e)) = (cert.get(1480..1480 + 256), cert.get(1736..1740)) else {
             return false;
         };
-        let Ok(key) = RsaPublicKey::new(BigUint::from_bytes_be(m), BigUint::from_bytes_be(e))
-        else {
+        let Ok(key) = PublicKey::new(
+            BoxedUint::from_be_slice_vartime(m),
+            BoxedUint::from_be_slice_vartime(e),
+        ) else {
             return false;
         };
         let Some(message) = self.file.get(0x140..) else {

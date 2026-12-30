@@ -8,7 +8,7 @@
 
 use aes::Aes128;
 use aes::cipher::{Block, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
-use rsa::{BigUint, Pss, RsaPublicKey};
+use rsa::{BoxedUint, Pss, PublicKey};
 use sha2::{Digest, Sha256};
 
 fn aes(key: &[u8; 16]) -> Aes128 {
@@ -137,12 +137,14 @@ impl CtrKey {
 
 /// RSA-PSS SHA256 verification with public exponent 65537.
 pub fn verify_rsa_pss(modulus: &[u8], message: &[u8], signature: &[u8]) -> bool {
-    let Ok(key) = RsaPublicKey::new(BigUint::from_bytes_be(modulus), BigUint::from(65537u32))
-    else {
+    let Ok(key) = PublicKey::new(
+        BoxedUint::from_be_slice_vartime(modulus),
+        BoxedUint::from(65537u32),
+    ) else {
         return false;
     };
     let hash = Sha256::digest(message);
-    key.verify(Pss::new::<Sha256>(), &hash, signature).is_ok()
+    key.verify(Pss::<Sha256>::new(), &hash, signature).is_ok()
 }
 
 #[cfg(test)]
